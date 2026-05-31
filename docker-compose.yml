@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  agent-builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: llm-agent-builder
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      # Pass host systems environment key for Gemini AI API calls
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    restart: unless-stopped

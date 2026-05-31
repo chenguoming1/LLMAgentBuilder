@@ -1,0 +1,6 @@
+{
+  "name": "LLM Agent Builder",
+  "description": "A powerful drag-and-drop workflow designer for creating, testing, and tuning complex LLM agents and multi-tool workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
