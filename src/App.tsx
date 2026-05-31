@@ -21,7 +21,8 @@ import {
   User as UserIcon, 
   Lock,
   Compass,
-  ArrowRight
+  ArrowRight,
+  Edit2
 } from 'lucide-react';
 
 export default function App() {
@@ -36,6 +37,17 @@ export default function App() {
   
   const [activeExecutionNodeId, setActiveExecutionNodeId] = useState<string | null>(null);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  // Dynamic templates list refresh states
+  const [templatesRefreshTrigger, setTemplatesRefreshTrigger] = useState(0);
+  const [isSavingAsTemplate, setIsSavingAsTemplate] = useState(false);
+  const [templateSaveSuccess, setTemplateSaveSuccess] = useState(false);
+
+  // Inline flow renaming/editing states
+  const [isEditingFlowName, setIsEditingFlowName] = useState(false);
+  const [flowNameInput, setFlowNameInput] = useState('');
+  const [isEditingFlowDesc, setIsEditingFlowDesc] = useState(false);
+  const [flowDescInput, setFlowDescInput] = useState('');
 
   // Authentication states
   const [currentUser, setCurrentUser] = useState<{ email: string; name?: string } | null>(null);
@@ -115,6 +127,61 @@ export default function App() {
   }, []);
 
   const activeWorkflow = workflows.find(w => w.id === activeWorkflowId) || workflows[0];
+
+  useEffect(() => {
+    setIsEditingFlowName(false);
+    setIsEditingFlowDesc(false);
+  }, [activeWorkflowId]);
+
+  const handleRenameWorkflow = async (newName: string) => {
+    if (!activeWorkflow || !newName.trim()) return;
+    const updatedWorkflow = { ...activeWorkflow, name: newName.trim() };
+    setWorkflows(workflows.map(w => w.id === activeWorkflowId ? updatedWorkflow : w));
+    autoSaveWorkflow(updatedWorkflow);
+  };
+
+  const handleUpdateDesc = async (newDesc: string) => {
+    if (!activeWorkflow) return;
+    const updatedWorkflow = { ...activeWorkflow, description: newDesc.trim() };
+    setWorkflows(workflows.map(w => w.id === activeWorkflowId ? updatedWorkflow : w));
+    autoSaveWorkflow(updatedWorkflow);
+  };
+
+  const handleSaveAsTemplate = async () => {
+    if (!activeWorkflow) return;
+    setIsSavingAsTemplate(true);
+    setTemplateSaveSuccess(false);
+
+    const templateData = {
+      ...activeWorkflow,
+      name: activeWorkflow.name,
+      description: activeWorkflow.description || 'Custom saved workflow template.'
+    };
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/templates', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`
+        },
+        body: JSON.stringify(templateData)
+      });
+
+      if (res.ok) {
+        setTemplateSaveSuccess(true);
+        setTemplatesRefreshTrigger(prev => prev + 1);
+        setTimeout(() => setTemplateSaveSuccess(false), 3000);
+      } else {
+        alert("Failed to save template. Please check your credentials.");
+      }
+    } catch (err) {
+      console.error("Error saving workflow as template", err);
+    } finally {
+      setIsSavingAsTemplate(false);
+    }
+  };
 
   // Instantly persist modifications back to server as nodes/edges change
   const handleUpdateNodes = async (updatedNodes: WorkflowNode[]) => {
@@ -554,6 +621,144 @@ export default function App() {
             {/* Left 3x Grid Area (Canvas & tabs playgrounds) */}
             <div className="lg:col-span-3 flex flex-col gap-6">
               
+              {/* Active Workflow Metadata Card */}
+              <div id="flow-metadata-card" className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1.5 flex-1 select-none">
+                  {isEditingFlowName ? (
+                    <div className="flex items-center gap-1.5 max-w-md">
+                      <input
+                        id="flow-name-edit-input"
+                        type="text"
+                        className="bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-1 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 w-full"
+                        value={flowNameInput}
+                        onChange={(e) => setFlowNameInput(e.target.value)}
+                        placeholder="Enter workflow name..."
+                        autoFocus
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            handleRenameWorkflow(flowNameInput);
+                            setIsEditingFlowName(false);
+                          } else if (e.key === 'Escape') {
+                            setIsEditingFlowName(false);
+                          }
+                        }}
+                      />
+                      <button
+                        id="flow-name-save-btn"
+                        onClick={() => {
+                          handleRenameWorkflow(flowNameInput);
+                          setIsEditingFlowName(false);
+                        }}
+                        className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <button
+                        id="flow-name-cancel-btn"
+                        onClick={() => setIsEditingFlowName(false)}
+                        className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 group">
+                      <h2 className="text-sm font-extrabold text-slate-800 tracking-tight">{activeWorkflow.name}</h2>
+                      <button
+                        id="flow-name-edit-trigger"
+                        onClick={() => {
+                          setFlowNameInput(activeWorkflow.name);
+                          setIsEditingFlowName(true);
+                        }}
+                        className="text-indigo-600 hover:text-indigo-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        title="Rename workflow"
+                      >
+                        <Edit2 className="w-3 h-3 text-indigo-500" />
+                        Rename
+                      </button>
+                    </div>
+                  )}
+
+                  {isEditingFlowDesc ? (
+                    <div className="flex items-center gap-1.5 max-w-xl">
+                      <input
+                        id="flow-desc-edit-input"
+                        type="text"
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 text-xs text-slate-600 w-full focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-400"
+                        value={flowDescInput}
+                        onChange={(e) => setFlowDescInput(e.target.value)}
+                        placeholder="Enter short workflow description..."
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            handleUpdateDesc(flowDescInput);
+                            setIsEditingFlowDesc(false);
+                          } else if (e.key === 'Escape') {
+                            setIsEditingFlowDesc(false);
+                          }
+                        }}
+                      />
+                      <button
+                        id="flow-desc-save-btn"
+                        onClick={() => {
+                          handleUpdateDesc(flowDescInput);
+                          setIsEditingFlowDesc(false);
+                        }}
+                        className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <button
+                        id="flow-desc-cancel-btn"
+                        onClick={() => setIsEditingFlowDesc(false)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500 flex items-center gap-2">
+                      <span className="italic font-medium">{activeWorkflow.description || 'No description provided.'}</span>
+                      <button
+                        id="flow-desc-edit-trigger"
+                        onClick={() => {
+                          setFlowDescInput(activeWorkflow.description || '');
+                          setIsEditingFlowDesc(true);
+                        }}
+                        className="text-slate-400 hover:text-slate-600 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        title="Edit description"
+                      >
+                        <Edit2 className="w-2.5 h-2.5" />
+                        Edit Description
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="text-[11px] text-slate-550 font-bold font-mono bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-150 flex items-center gap-3">
+                    <span className="text-slate-500">Elements:</span>
+                    <span className="text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded-md">{activeWorkflow.nodes.length} Nodes</span>
+                    <span className="text-slate-350">•</span>
+                    <span className="text-purple-600 bg-purple-50 border border-purple-100 px-1.5 py-0.5 rounded-md">{activeWorkflow.edges.length} Connections</span>
+                  </div>
+
+                  <button
+                    id="save-as-template-btn"
+                    onClick={handleSaveAsTemplate}
+                    disabled={isSavingAsTemplate}
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-sm transition-all active:scale-95 cursor-pointer border ${
+                      templateSaveSuccess 
+                        ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100' 
+                        : 'bg-indigo-600 text-white border-transparent hover:bg-indigo-700 disabled:bg-indigo-400'
+                    }`}
+                    title="Save this workflow state into your templates library"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {isSavingAsTemplate ? 'Saving...' : templateSaveSuccess ? 'Saved!' : 'Save as Template'}
+                  </button>
+                </div>
+              </div>
+
               {/* Context Selector Tabs */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 flex-wrap gap-2">
                 <div className="flex bg-slate-200/60 rounded-full p-1 border border-slate-200/80 shadow-sm backdrop-blur-md flex-wrap">
@@ -699,6 +904,7 @@ export default function App() {
           <Templates 
             onSelectTemplate={handleLoadPresetTemplate}
             isGeminiEnabled={isGeminiEnabled}
+            refreshTrigger={templatesRefreshTrigger}
           />
         </div>
 

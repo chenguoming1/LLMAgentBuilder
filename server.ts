@@ -44,6 +44,7 @@ export interface UserStore {
   testSuites: TestSuite[];
   reports: EvaluationReport[];
   versions: WorkflowVersion[];
+  customTemplates?: Workflow[];
 }
 
 let store: {
@@ -231,9 +232,13 @@ function getUserSpace(email: string): UserStore {
       workflows: JSON.parse(JSON.stringify(INITIAL_TEMPLATES)),
       testSuites: [],
       reports: [],
-      versions: []
+      versions: [],
+      customTemplates: []
     };
     store.users.push(userSpace);
+  }
+  if (!userSpace.customTemplates) {
+    userSpace.customTemplates = [];
   }
   return userSpace;
 }
@@ -565,7 +570,8 @@ app.post('/api/auth/signup', (req: Request, res: Response) => {
     workflows: JSON.parse(JSON.stringify(INITIAL_TEMPLATES)), // load 3 pre-built templates copy as starting point
     testSuites: [],
     reports: [],
-    versions: []
+    versions: [],
+    customTemplates: []
   };
   
   // Set up an initial default test suite for Customer Support Chatbot to help them test regression instantly!
@@ -643,7 +649,41 @@ app.get('/api/auth/me', (req: Request, res: Response) => {
 
 // Get read-only global templates list
 app.get('/api/templates', (req: Request, res: Response) => {
-  res.json(INITIAL_TEMPLATES);
+  const user = authenticateUser(req);
+  let custom: Workflow[] = [];
+  if (user) {
+    const space = getUserSpace(user.email);
+    custom = space.customTemplates || [];
+  }
+  res.json([...INITIAL_TEMPLATES, ...custom]);
+});
+
+// Save custom template
+app.post('/api/templates', (req: Request, res: Response) => {
+  const user = authenticateUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized user access' });
+    return;
+  }
+  const space = getUserSpace(user.email);
+  const templateWorkflow: Workflow = req.body;
+  if (!templateWorkflow.id) {
+    templateWorkflow.id = `tpl-${Math.random().toString(36).substring(2, 9)}`;
+  } else if (!templateWorkflow.id.startsWith('tpl-')) {
+    templateWorkflow.id = `tpl-${templateWorkflow.id}-${Math.random().toString(36).substring(2, 5)}`;
+  }
+  
+  if (!space.customTemplates) {
+    space.customTemplates = [];
+  }
+  
+  const existingIdx = space.customTemplates.findIndex(w => w.id === templateWorkflow.id);
+  if (existingIdx >= 0) {
+    space.customTemplates[existingIdx] = templateWorkflow;
+  } else {
+    space.customTemplates.push(templateWorkflow);
+  }
+  res.json({ success: true, template: templateWorkflow });
 });
 
 
