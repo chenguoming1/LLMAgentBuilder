@@ -185,8 +185,8 @@ export default function Canvas({
             d={pathData}
             fill="none"
             stroke="transparent"
-            strokeWidth="10"
-            className="cursor-pointer"
+            strokeWidth="14"
+            className="cursor-pointer pointer-events-auto"
             onClick={() => handleDeleteEdge(edge.id)}
           />
           {/* Styled vector line */}
@@ -194,11 +194,11 @@ export default function Canvas({
             d={pathData}
             fill="none"
             stroke={isExecuting ? '#ec4899' : '#cbd5e1'}
-            strokeWidth={isExecuting ? '3' : '2'}
-            className="transition-all hover:stroke-rose-500 cursor-pointer animate-none"
+            strokeWidth={isExecuting ? '4' : '3'}
+            className="transition-all hover:stroke-rose-500 cursor-pointer pointer-events-auto"
             strokeDasharray={isExecuting ? '5,5' : 'none'}
             onClick={() => handleDeleteEdge(edge.id)}
-            title="Click to remove connection"
+            title="Click connection line to delete this link"
           />
           {/* Glowing arrow dot in active state */}
           {isExecuting && (
@@ -273,7 +273,7 @@ export default function Canvas({
         />
 
         {/* SVG connection layer */}
-        <svg className="absolute inset-0 w-full h-full pointer-events-auto overflow-visible z-0">
+        <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible z-20">
           {renderConnections()}
         </svg>
 
@@ -452,8 +452,8 @@ export default function Canvas({
           </select>
         </div>
         
-        <div className="text-[11px] text-slate-405">
-          * Tips: Double click lines on standard canvas, or use coordinates to arrange steps beautifully!
+        <div className="text-[11px] text-slate-500">
+          * Tips: Click any routing connection line directly on the canvas to delete it instantly!
         </div>
       </div>
     </div>
